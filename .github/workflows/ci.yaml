@@ -25,10 +25,15 @@ jobs:
             target: build-ubi-labeller
     name: build (${{ matrix.name }})
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7
         with:
-          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: exadrift/github-actions/is-default@is-default-v1
+        id: is-default
+
+      - uses: exadrift/github-actions/versioning@versioning-v1
+        id: versioning
 
       - name: Build ${{ matrix.name }}
-        run: make ${{ matrix.target }}
+        run: IMAGE_VERSION=${{ steps.versioning.outputs.version }} make ${{ matrix.target }}

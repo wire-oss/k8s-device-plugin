@@ -21,6 +21,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/ROCm/k8s-device-plugin/internal/pkg/amdgpu"
@@ -49,10 +50,24 @@ func main() {
 	}
 	var pulse int
 	var resourceNamingStrategy string
+	var gpuReplicas int
 	flag.IntVar(&pulse, "pulse", 0, "time between health check polling in seconds.  Set to 0 to disable.")
 	flag.StringVar(&resourceNamingStrategy, "resource_naming_strategy", "single", "Resource strategy to be used: single, mixed or product")
+	flag.IntVar(&gpuReplicas, "gpu_replicas", 1, "Number of replicas to expose for each GPU. Useful for sharing a single GPU across multiple pods.")
 	// this is also needed to enable glog usage in dpm
 	flag.Parse()
+
+	// Allow environment variable to override the flag
+	if envReplicas := os.Getenv("GPU_REPLICAS"); envReplicas != "" {
+		if val, err := strconv.Atoi(envReplicas); err == nil && val > 0 {
+			gpuReplicas = val
+		}
+	}
+
+	if gpuReplicas < 1 {
+		gpuReplicas = 1
+	}
+
 	strategy, err := naming.ParseStrategy(resourceNamingStrategy)
 	if err != nil {
 		glog.Errorf("%v", err)
@@ -72,13 +87,8 @@ func main() {
 		glog.Infof("Loaded %d GPU products from %s", len(products), naming.IDsPath)
 	}
 
-	l := plugin.AMDGPULister{
-		ResUpdateChan: make(chan dpm.PluginNameList),
-		Heartbeat:     make(chan bool),
-		Strategy:      strategy,
-		Products:      products,
-	}
-	manager := dpm.NewManager(&l)
+	l := plugin.NewAMDGPULister(strategy, products, gpuReplicas)
+	manager := dpm.NewManager(l)
 
 	if pulse > 0 {
 		go func() {
